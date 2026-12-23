@@ -2,6 +2,7 @@
 // Folders, settings and the event log, shared by the parts of the app.
 #pragma once
 #include "shared.h"
+#include "version.h"  // made by build.ps1 from the VERSION file
 #include <shlobj.h>
 #include <stdio.h>
 #include <atomic>

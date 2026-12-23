@@ -16,20 +16,20 @@
     </Grid>
 
     <!-- 1: the main switch, always visible -->
-    <Grid x:Name="Master" Grid.Row="1" Visibility="Collapsed" Padding="24,12" MinHeight="80" ColumnSpacing="16" Tapped="Card_Tapped" Tag="{x:Bind MainSwitch}"
+    <Grid x:Name="Master" Grid.Row="1" Visibility="Collapsed" Padding="24,12" MinHeight="80" Tapped="Card_Tapped" Tag="{x:Bind MainSwitch}"
           Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{ThemeResource BarEdge}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
-      <Grid VerticalAlignment="Center" Width="20" Height="20">
-        <FontIcon x:Name="StatusIcon" Glyph="&#xE765;" FontSize="20" />
+      <Grid x:Name="StatusMark" VerticalAlignment="Center" Width="20" Height="20" Margin="0,0,16,0" Visibility="Collapsed">
+        <FontIcon x:Name="StatusIcon" Glyph="&#xE7BA;" FontSize="20" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
         <ProgressRing x:Name="StatusRing" IsActive="False" Width="20" Height="20" MinWidth="0" MinHeight="0" />
       </Grid>
       <StackPanel Grid.Column="1" VerticalAlignment="Center">
         <TextBlock x:Name="StatusTitle" Style="{StaticResource BodyStrongTextBlockStyle}" FontSize="16" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
         <TextBlock x:Name="StatusText" Style="{StaticResource Hint}" />
       </StackPanel>
-      <TextBlock x:Name="MainState" Grid.Column="2" VerticalAlignment="Center" />
+      <TextBlock x:Name="MainState" Grid.Column="2" Margin="16,0" VerticalAlignment="Center" />
       <ToggleSwitch x:Name="MainSwitch" Grid.Column="3" Style="{StaticResource Switch}" Toggled="MainSwitch_Toggled" AutomationProperties.Name="Enhanced swiping" />
     </Grid>
 
@@ -46,12 +46,12 @@
             </StackPanel>
           </Grid>
           <StackPanel x:Name="Welcome" Spacing="12">
-            <TextBlock TextWrapping="Wrap" Text="Get more accurate words when you swipe on the Windows touch keyboard. It all runs on this PC, and nothing you type is sent anywhere." />
-            <TextBlock TextWrapping="Wrap" Text="Setup downloads about 50 MB of models and the tools that run them, and uses about 350 MB of space." />
+            <TextBlock x:Name="WelcomeText" TextWrapping="Wrap" Text="Get more accurate words when you swipe on the Windows touch keyboard. It all runs on this PC, and nothing you type is sent anywhere." />
+            <TextBlock x:Name="WelcomeSize" TextWrapping="Wrap" Text="Setup downloads about 50 MB of models and the tools that run them, and uses about 350 MB of space." />
             <InfoBar x:Name="SetupProblem" Severity="Warning" IsClosable="False" />
             <Button x:Name="InstallButton" Style="{StaticResource AccentButtonStyle}" Content="Install" HorizontalAlignment="Stretch" MinHeight="56" FontSize="16" Margin="0,4,0,0" Click="Install_Click" />
             <TextBlock x:Name="Location" Style="{StaticResource Hint}" />
-            <TextBlock Style="{StaticResource Hint}">This app uses FUTO Swipe (<Hyperlink NavigateUri="https://huggingface.co/futo-org/futo-swipe/blob/0a9a44bbe4d5b8aa8d1ff579ffc40d4861ae2467/LICENSE.md">FUTO Model Weights License</Hyperlink>) and CleverKeys (<Hyperlink NavigateUri="https://www.gnu.org/licenses/gpl-3.0.html">GPL 3.0</Hyperlink>), and is itself free software under the GPL 3.0. By using it you agree to these licenses.</TextBlock>
+            <TextBlock x:Name="Licenses" Style="{StaticResource Hint}">This app uses FUTO Swipe (<Hyperlink NavigateUri="https://huggingface.co/futo-org/futo-swipe/blob/0a9a44bbe4d5b8aa8d1ff579ffc40d4861ae2467/LICENSE.md">FUTO Model Weights License</Hyperlink>) and CleverKeys (<Hyperlink NavigateUri="https://www.gnu.org/licenses/gpl-3.0.html">GPL 3.0</Hyperlink>), and is itself free software under the GPL 3.0. By using it you agree to these licenses.</TextBlock>
           </StackPanel>
           <StackPanel x:Name="Progress" Visibility="Collapsed" Spacing="12">
             <TextBlock x:Name="ProgressStep" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
@@ -61,19 +61,60 @@
         </StackPanel>
 
         <StackPanel x:Name="Main" Visibility="Collapsed" Spacing="4">
-          <!-- 2: models -->
+          <!-- 2: calibration comes first: without it a layout's swipes may be read wrongly -->
+          <Grid x:Name="CalibrateCard" Style="{StaticResource Card}" Padding="0" Margin="0,24,0,0">
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+            <Grid Padding="16,12" MinHeight="68">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+              <StackPanel x:Name="CalibrateText" VerticalAlignment="Center">
+                <TextBlock Style="{StaticResource Name}" Text="Calibrate" />
+                <TextBlock x:Name="CalibrateHint" Style="{StaticResource Hint}" />
+              </StackPanel>
+              <Button x:Name="CalibrateButton" Grid.Column="1" Margin="16,0,0,0" MinHeight="44" MinWidth="110" Click="Calibrate_Click" />
+              <ToggleButton x:Name="LayoutsButton" Grid.Column="2" Width="44" Height="44" Padding="0" Margin="8,0,-8,0" Click="Layouts_Click" AutomationProperties.Name="Calibrated layouts">
+                <ToggleButton.Resources>
+                  <SolidColorBrush x:Key="ToggleButtonBackground" Color="Transparent" />
+                  <SolidColorBrush x:Key="ToggleButtonBorderBrush" Color="Transparent" />
+                  <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="SubtleFillColorTransparentBrush" />
+                  <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="SubtleFillColorSecondaryBrush" />
+                  <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="SubtleFillColorTertiaryBrush" />
+                  <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="TextFillColorPrimaryBrush" />
+                  <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="TextFillColorPrimaryBrush" />
+                  <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="TextFillColorPrimaryBrush" />
+                  <SolidColorBrush x:Key="ToggleButtonBorderBrushChecked" Color="Transparent" />
+                  <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPointerOver" Color="Transparent" />
+                  <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPressed" Color="Transparent" />
+                </ToggleButton.Resources>
+                <FontIcon x:Name="LayoutsGlyph" Glyph="&#xE70D;" FontSize="14" RenderTransformOrigin="0.5,0.5"><FontIcon.RenderTransform><RotateTransform /></FontIcon.RenderTransform></FontIcon>
+              </ToggleButton>
+            </Grid>
+            <!-- These two open and close with an animation: Slide in MainWindow.xaml.cs -->
+            <StackPanel x:Name="CalibrationSlide" Grid.Row="1" Visibility="Collapsed">
+            <StackPanel x:Name="CalibrationPanel" Spacing="8" Padding="16,0,16,16">
+              <ProgressBar x:Name="CalibrationProgress" />
+              <TextBlock x:Name="CalibrationWord" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+              <TextBlock x:Name="CalibrationHint" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+              <TextBox x:Name="CalibrationBox" MinHeight="44" FontSize="16" Padding="12,10,8,9" PlaceholderText="Swipe here" IsSpellCheckEnabled="False" AutomationProperties.Name="Calibration" Tapped="Box_Tapped" KeyDown="CalibrationBox_KeyDown" TextChanged="CalibrationBox_TextChanged" />
+            </StackPanel>
+            </StackPanel>
+            <!-- one row for each calibrated layout, made in ShowCalibration -->
+            <StackPanel x:Name="LayoutsSlide" Grid.Row="2" Visibility="Collapsed"><StackPanel x:Name="Layouts" /></StackPanel>
+          </Grid>
+
+          <!-- models -->
           <TextBlock x:Name="ModelTitle" Style="{StaticResource Section}" Text="Model" />
+          <TextBlock x:Name="ModelHint" Style="{StaticResource Hint}" Margin="0,0,0,4" />
           <Grid x:Name="Models" ColumnSpacing="8" RowSpacing="4">
             <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <RadioButton x:Name="Both" Style="{StaticResource ModelCard}" Checked="Model_Checked" AutomationProperties.Name="FUTO + CleverKeys, recommended">
               <StackPanel><TextBlock Style="{StaticResource Name}" Text="FUTO + CleverKeys" /><TextBlock Style="{StaticResource Hint}" Text="Recommended" /></StackPanel>
             </RadioButton>
-            <RadioButton x:Name="Futo" Style="{StaticResource ModelCard}" Checked="Model_Checked" AutomationProperties.Name="FUTO">
-              <TextBlock Style="{StaticResource Name}" Text="FUTO" />
+            <RadioButton x:Name="Futo" Style="{StaticResource ModelCard}" Checked="Model_Checked" AutomationProperties.Name="FUTO, version Chosen Planarian">
+              <StackPanel><TextBlock Style="{StaticResource Name}" Text="FUTO" /><TextBlock Style="{StaticResource Hint}" Text="Version Chosen Planarian" /></StackPanel>
             </RadioButton>
-            <RadioButton x:Name="Clever" Style="{StaticResource ModelCard}" Checked="Model_Checked" AutomationProperties.Name="CleverKeys">
-              <TextBlock Style="{StaticResource Name}" Text="CleverKeys" />
+            <RadioButton x:Name="Clever" Style="{StaticResource ModelCard}" Checked="Model_Checked" AutomationProperties.Name="CleverKeys, version 2.0">
+              <StackPanel><TextBlock Style="{StaticResource Name}" Text="CleverKeys" /><TextBlock Style="{StaticResource Hint}" Text="Version 2.0" /></StackPanel>
             </RadioButton>
           </Grid>
           <Grid Style="{StaticResource Card}" Tapped="Card_Tapped" Tag="{x:Bind SwiftKeySwitch}">
@@ -89,7 +130,7 @@
           <!-- 3: try it -->
           <TextBlock x:Name="TryTitle" Style="{StaticResource Section}" Text="Try it" />
           <Grid x:Name="TryCard" Style="{StaticResource Card}">
-            <TextBox x:Name="TryBox" PlaceholderText="Tap here to bring up the touch keyboard" MinHeight="44" FontSize="16" Padding="12,10,8,9" TextWrapping="Wrap" AutomationProperties.Name="Try it" Tapped="TryBox_Tapped" />
+            <TextBox x:Name="TryBox" PlaceholderText="Tap here to bring up the touch keyboard" MinHeight="44" FontSize="16" Padding="12,10,8,9" TextWrapping="Wrap" AutomationProperties.Name="Try it" Tapped="Box_Tapped" />
           </Grid>
 
           <!-- 4 and 5: the app itself -->
@@ -103,6 +144,17 @@
             <TextBlock x:Name="StartupState" Grid.Column="2" VerticalAlignment="Center" />
             <ToggleSwitch x:Name="StartupSwitch" Grid.Column="3" Style="{StaticResource Switch}" Toggled="Startup_Toggled" AutomationProperties.Name="Start with Windows" />
           </Grid>
+          <Grid Style="{StaticResource Card}" Tapped="Card_Tapped" Tag="{x:Bind DebugSwitch}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <FontIcon Style="{StaticResource Glyph}" Glyph="&#xEBE8;" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Style="{StaticResource Name}" Text="Record swipes for debugging" />
+              <TextBlock Style="{StaticResource Hint}" Text="Saves your swipes and the words around them to a file on this PC." />
+              <HyperlinkButton x:Name="ShowRecording" Content="Show the file" Padding="0" MinHeight="32" Click="ShowRecording_Click" />
+            </StackPanel>
+            <TextBlock x:Name="DebugState" Grid.Column="2" VerticalAlignment="Center" />
+            <ToggleSwitch x:Name="DebugSwitch" Grid.Column="3" Style="{StaticResource Switch}" Toggled="Debug_Toggled" AutomationProperties.Name="Record swipes for debugging" />
+          </Grid>
           <Grid Style="{StaticResource Card}">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <FontIcon Style="{StaticResource Glyph}" Glyph="&#xE74D;" />
@@ -112,7 +164,7 @@
             </StackPanel>
             <Button Grid.Column="2" Content="Uninstall" MinHeight="44" MinWidth="110" Click="Uninstall_Click" />
           </Grid>
-          <TextBlock Style="{StaticResource Hint}" Margin="0,16,0,0" Text="Powered by FUTO Swipe and CleverKeys, © tribixbite and contributors. Free software, GPL 3.0." />
+          <TextBlock x:Name="About" Style="{StaticResource Hint}" Margin="0,16,0,0" Text="Powered by FUTO Swipe and CleverKeys, © tribixbite and contributors. Free software, GPL 3.0." />
         </StackPanel>
       </Grid>
     </ScrollViewer>

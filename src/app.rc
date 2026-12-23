@@ -1,4 +1,5 @@
 #include <winver.h>
+#include "version.h"
 1 ICON "app.ico"
 2 ICON "tray-white.ico"
 3 ICON "tray-white-off.ico"
@@ -10,9 +11,10 @@
 103 RCDATA "THIRD-PARTY-NOTICES.txt"
 104 RCDATA "LICENSE"
 105 RCDATA "ui.zip"
+106 RCDATA "keys.dll"
 1 VERSIONINFO
-FILEVERSION 1,0,0,0
-PRODUCTVERSION 1,0,0,0
+FILEVERSION APP_VERSION_NUMBERS
+PRODUCTVERSION APP_VERSION_NUMBERS
 FILEFLAGSMASK 0x3f
 FILEOS 0x40004
 FILETYPE 1
@@ -23,8 +25,8 @@ BEGIN
     BEGIN
       VALUE "FileDescription", "Touch Keyboard Gesture Enhancement"
       VALUE "ProductName", "Touch Keyboard Gesture Enhancement"
-      VALUE "FileVersion", "1.0.0"
-      VALUE "ProductVersion", "1.0.0"
+      VALUE "FileVersion", APP_VERSION_TEXT
+      VALUE "ProductVersion", APP_VERSION_TEXT
       VALUE "LegalCopyright", "GPL-3.0-only"
     END
   END

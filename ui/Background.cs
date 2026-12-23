@@ -25,7 +25,9 @@ static class Background
         .Select(a => a[2..].Split('=', 2)).ToDictionary(a => a[0], a => a.Length > 1 ? a[1] : "");
 
     public static bool Started => Options.ContainsKey("background");
-    public static bool IsNew => Options.ContainsKey("new");
+    /// <summary>Whether this window belongs to a downloaded file that isn't the installed version.</summary>
+    public static bool IsNew => Options.ContainsKey("new") && InstalledVersion != Version;
+    public static string? InstalledVersion => File.Exists(Installed) ? FileVersionInfo.GetVersionInfo(Installed).FileVersion : null;
     public static bool AskToUninstall => Options.ContainsKey("uninstall");
     public static string InstallFolder => Path.GetDirectoryName(Installed)!;
     private static string Installed => Options["installed"];
@@ -34,8 +36,9 @@ static class Background
     [DllImport("user32", CharSet = CharSet.Unicode)] private static extern nint FindWindowW(string type, string? title);
     [DllImport("user32")] private static extern nint SendMessageTimeoutW(nint window, uint message, nint w, nint l, uint flags, uint timeout, out nint result);
     [DllImport("user32")] private static extern bool PostMessageW(nint window, uint message, nint w, nint l);
-    [DllImport("kernel32", CharSet = CharSet.Unicode)] private static extern uint GetPrivateProfileStringW(string section, string name, string fallback, StringBuilder value, uint size, string file);
-    [DllImport("kernel32", CharSet = CharSet.Unicode)] private static extern bool WritePrivateProfileStringW(string section, string name, string value, string file);
+    [DllImport("kernel32", CharSet = CharSet.Unicode)] private static extern uint GetPrivateProfileStringW(string section, string? name, string fallback, StringBuilder value, uint size, string file);
+    [DllImport("kernel32", CharSet = CharSet.Unicode)] private static extern uint GetPrivateProfileStringW(string section, string? name, string fallback, char[] value, uint size, string file);
+    [DllImport("kernel32", CharSet = CharSet.Unicode)] private static extern bool WritePrivateProfileStringW(string section, string? name, string? value, string file);
 
     private static nint Window => FindWindowW(Options["background"], null);
 
@@ -87,6 +90,100 @@ static class Background
             Send(SettingsChanged);
         }
     }
+
+    /// <summary>Whether swipes are saved to debug.log. The engine restarts by itself when this changes.</summary>
+    public static bool Records
+    {
+        get => Get("log") is not ("" or "0");
+        set
+        {
+            WritePrivateProfileStringW("swipe", "log", value ? "1" : "0", Settings);
+            Send(SettingsChanged);
+        }
+    }
+
+    // --- calibration: the engine writes down where swipes start and end while this is on ---
+
+    private static string Swipes => Path.Combine(Options["data"], "calibration.txt");
+
+    public static bool Calibrating
+    {
+        set
+        {
+            WritePrivateProfileStringW("swipe", "calibrating", value ? "1" : null, Settings);
+            try { File.Delete(Swipes); } catch (IOException) { }  // written to right now; the next start deletes it
+        }
+    }
+
+    public static string[] CalibrationSwipes()
+    {
+        try
+        {
+            using var file = new StreamReader(new FileStream(Swipes, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+            var text = file.ReadToEnd();
+            return text[..(text.LastIndexOf('\n') + 1)].Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        }
+        catch (IOException) { return []; }
+    }
+
+    /// <summary>The layout the touch keyboard has now, named as in engine/layout.h, such as "wide-docked-1".</summary>
+    public static string CurrentLayout()
+    {
+        string mode = "default", position = "default";
+        try
+        {
+            using var keyboard = Windows.Management.Core.ApplicationDataManager.CreateForPackageFamily("MicrosoftWindows.Client.CBS_cw5n1h2txyewy");
+            mode = Setting("KeyboardMode");
+            position = Setting(mode == "narrow" ? "NarrowKeyboardLayoutPosition" : "KeyboardLayoutPosition");
+            string Setting(string name) => keyboard.LocalSettings.Values[name] is string text && string.Concat(text.Where(char.IsAsciiLetterOrDigit)) is { Length: > 0 } plain ? plain : "default";
+        }
+        catch (Exception) { }  // the engine falls back to the same name
+        using var settings = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\TabletTip\1.7");
+        return $"{mode}-{position}-{(uint)(settings?.GetValue("EdgeTargetDockedState") as int? ?? 0)}";
+    }
+
+    /// <summary>By the names in the touch keyboard's settings.</summary>
+    public static string LayoutName(string layout)
+    {
+        var parts = layout.Split('-');
+        var name = parts[0] switch { "wide" => "default", "narrow" => "compact", "controller" => "gamepad", "full" => "traditional", var other => other };
+        return parts.Length > 1 && parts[1] == "floating" ? "floating " + name : name;
+    }
+
+    public static bool CanSwipe(string layout) => layout.Split('-')[0] is not ("split" or "full");
+
+    public static string[] CalibratedLayouts()
+    {
+        var names = new char[2048];
+        var size = GetPrivateProfileStringW("calibration", null, "", names, (uint)names.Length, Settings);
+        return new string(names, 0, (int)size).Split('\0', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    public static string SavedCalibration(string layout) => Get("calibration", layout);
+    public static string SavedSwipes(string layout) => Get("calibration-swipes", layout);
+
+    public static string SavedKeys(string layout) => Get("calibration-keys", layout);
+
+    private static string Get(string section, string name)
+    {
+        var value = new char[2048];
+        return new string(value, 0, (int)GetPrivateProfileStringW(section, name, "", value, (uint)value.Length, Settings));
+    }
+
+    /// <param name="swipes">Where the swipes of the calibration words started and ended, so more can be added later.</param>
+    /// <param name="keys">What the keyboard itself said, if it did.</param>
+    public static void SaveCalibration(string layout, string? values, string? swipes, string? keys)
+    {
+        WritePrivateProfileStringW("calibration", layout, values, Settings);
+        WritePrivateProfileStringW("calibration-swipes", layout, swipes, Settings);
+        WritePrivateProfileStringW("calibration-keys", layout, keys, Settings);
+    }
+
+    public static void DeleteCalibration(string layout) => SaveCalibration(layout, null, null, null);
+
+    public static string Recording => Path.Combine(Options["data"], "debug.log");
+    public static void ShowRecording() => Process.Start("explorer.exe", $"/select,\"{Recording}\"");
+    public static string Version => FileVersionInfo.GetVersionInfo(Options["exe"]).FileVersion ?? "";
 
     private const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run", Approved = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 

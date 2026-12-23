@@ -16,7 +16,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build
         shell: powershell
-        run: .\build.ps1
+        run: |
+          # A tag such as v1.2.0 sets the version; otherwise it comes from the VERSION file.
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { .\build.ps1 -Version $env:GITHUB_REF_NAME.TrimStart('v') } else { .\build.ps1 }
       - uses: actions/upload-artifact@v4
         with:
           name: TouchKeyboardGestureEnhancement

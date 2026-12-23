@@ -39,7 +39,7 @@ struct Supervisor {
         std::wstring engines;
         for (char c : Models(engine)) engines += (WCHAR)c;
         std::wstring command = L"\"" + ExeFolder() + L"gesture-engine.exe\" \"--data=" + data + L"\" --engines=" + engines + L" \"--pipe=" PIPE_NAME L"\"";
-        if (Setting(L"log", 0)) command += L" --log";
+        if (Setting(L"log", 0)) command += L" --log=" APP_VERSION;
         SECURITY_ATTRIBUTES inherit{sizeof(inherit), nullptr, TRUE};
         STARTUPINFOW startup{};
         startup.cb = sizeof(startup);

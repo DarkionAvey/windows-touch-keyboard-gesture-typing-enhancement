@@ -1,12 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Builds dist\TouchKeyboardGestureEnhancement.exe from a fresh clone. Needs nothing installed: fixed versions of the llvm-mingw
 # compiler, the .NET SDK, CMake and the engine's sources are downloaded into build\ the first time (640 MB) and checked against their hashes.
-param([switch]$Test, [string[]]$Define = @())
+# The VERSION file holds the version of the next build. After a build its last number goes up by one. For a new major or
+# minor version, change the file; counting continues from there. -Version builds that version and leaves the file alone.
+param([switch]$Test, [string]$Version, [string[]]$Define = @())
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $root = $PSScriptRoot
 $build = Join-Path $root 'build'
 New-Item -ItemType Directory -Force $build | Out-Null
+
+$count = !$Test -and !$Version
+if (!$Version) { $Version = (Get-Content "$root\VERSION" -Raw).Trim() }
+if ($Version -notmatch '^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$') { throw "The version should look like 1.2.3, not '$Version'." }
+$major, $minor, $patch = [int]$Matches[1], [int]$Matches[2], [int]$Matches[3]
 
 function Invoke-Tool($tool, $arguments) {
     & $tool @arguments
@@ -68,6 +75,8 @@ $out = if ($Test) { Join-Path $build 'test' } else { Join-Path $build 'app' }
 $dist = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force $out, $dist | Out-Null
 
+Set-Content "$out\version.h" -Encoding ASCII -Value "#define APP_VERSION L`"$Version`"", "#define APP_VERSION_TEXT `"$Version`"", "#define APP_VERSION_NUMBERS $major,$minor,$patch,0"
+
 Write-Host 'Building the window...'
 $env:DOTNET_ROOT = "$build\$sdk"
 $env:DOTNET_CLI_HOME = "$build\dotnet-home"
@@ -97,6 +106,7 @@ $flags = @('-O2', '-Wall', '-Wextra', '-DUNICODE', '-D_UNICODE', '-D_WIN32_WINNT
 if ($Test) { $flags += '-DSWIPE_TEST' }
 $src = Join-Path $root 'src'
 Invoke-Tool $cc (@('-std=c++23') + $flags + @('-shared', "$src\connector.cpp", '-o', "$out\connector.dll", '-lole32', '-loleaut32', '-luuid'))
+Invoke-Tool $cc (@('-std=c++23') + $flags + @('-shared', "$src\keys.cpp", '-o', "$out\keys.dll", '-lole32', '-lruntimeobject', '-luser32'))
 Copy-Item "$build\engine\gesture-engine.exe", "$root\LICENSE" $out
 $notices = foreach ($part in $parts) { "===== $($part[1]) =====`r`n`r`n" + ((Get-Content "$engineSources\$($part[0])\LICENSE") -join "`r`n") + "`r`n" }
 Set-Content "$out\THIRD-PARTY-NOTICES.txt" -Encoding UTF8 -Value (@("gesture-engine.exe includes parts of these projects.`r`n") + $notices)
@@ -106,5 +116,6 @@ Invoke-Tool $cc (@('-std=c++23') + $flags + @('-municode', '-mwindows', "-I$out"
     '-lversion', '-lwinhttp', '-lbcrypt', '-lole32', '-loleaut32', '-luuid', '-ladvapi32', '-ltaskschd'))
 if (!$Test) {
     Copy-Item "$out\touch-keyboard-gesture-enhancement.exe" "$dist\TouchKeyboardGestureEnhancement.exe"
-    Write-Host "Done: $dist\TouchKeyboardGestureEnhancement.exe"
+    if ($count) { [IO.File]::WriteAllText("$root\VERSION", "$major.$minor.$($patch + 1)`n") }
+    Write-Host "Done: $dist\TouchKeyboardGestureEnhancement.exe, version $Version"
 }

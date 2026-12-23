@@ -164,6 +164,7 @@ static Problem SetupSteps(Setup& s) {
     WinHttpCloseHandle(session);
     if (s.cancel) return Stopped;
     if (problem) return problem;
+    Remove(data + L"models\\hungry_jellyfish");  // the context model of version 1.0.0
     if (!runtime) return None;
 
     s.percent = share;

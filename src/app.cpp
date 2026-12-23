@@ -3,7 +3,6 @@
 // keyboard. Its settings window is a program of its own (window.h, ui/).
 // Arguments: none (opens the window), --startup, --setup (starts downloading), --uninstall (opens the window
 // to ask), --remove-all, and for its elevated copies --connect, --install <user>, --remove.
-#define APP_VERSION L"1.0.0"
 #include "supervisor.h"
 #include "window.h"
 #include <windowsx.h>
@@ -184,7 +183,7 @@ static int RemoveAll() {
     std::wstring folder = DataFolder();
     folder.pop_back();
     std::vector<std::wstring> ours = {L"models", L"onnxruntime", L"onnxruntime.partial", L"downloads", L"en.combined", L"en.combined.partial",
-                                      L"settings.ini", L"app.log", L"helper.log", L"debug.log", L"ui.zip"};
+                                      L"settings.ini", L"app.log", L"helper.log", L"debug.log", L"calibration.txt", L"ui.zip"};
     WIN32_FIND_DATAW found;
     const HANDLE search = FindFirstFileW((folder + L"\\ui-*").c_str(), &found);
     if (search != INVALID_HANDLE_VALUE) {

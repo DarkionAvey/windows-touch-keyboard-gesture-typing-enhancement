@@ -14,6 +14,7 @@
 #include <swipe_decoder/beam_search.hpp>
 #include <swipe_decoder/trie.hpp>
 #include <windows.h>
+#include "layout.h"
 #include <onnxruntime_c_api.h>
 #include <algorithm>
 #include <array>
@@ -38,13 +39,23 @@ bool register_operations();
 
 constexpr int STEPS = 64, KEYS = 64, LETTERS = 26, CLASSES = 27;  // CLASSES: the letters and "nothing"
 constexpr float KEY_X[] = {.1f, .6f, .4f, .3f, .25f, .4f, .5f, .6f, .75f, .7f, .8f, .9f, .8f, .7f, .85f, .95f, .05f, .35f, .2f, .45f, .65f, .5f, .15f, .3f, .55f, .2f};
+// On the Windows keyboard the bottom row sits half a key further left than on the phone keyboards FUTO's models learned
+// from: M is right below I. Without this, a swipe from I to M ends between N and M.
+constexpr float BOTTOM_ROW_SHIFT = .05f;
+// Even then the models only see an M from the middle of the key on. Moving the swipe a little more, and counting how far
+// (in keys, squared) it ended from a word's last letter, puts the border between the keys. Tuned on public swipes.
+constexpr float EXTRA_SHIFT = .02f;
+// The start counts more, as fingers land more exactly than they lift. In a straight swipe it counts far more: "out" and
+// "it" are one line, so only the start tells them apart, while the models go by which word is more common.
+constexpr double START_WEIGHT = 6, START_WEIGHT_STRAIGHT = 45, END_WEIGHT = 1.5, END_LIMIT = 2.25;
+constexpr double BENT = .93, STRAIGHT = .97;  // the distance from start to end, divided by the length of the swipe
 // Size of the letter area in the units Windows passes to its engine, measured from recorded swipes.
 constexpr double WIDTH = 300, HEIGHT = 135;
 // FUTO's tuned weights: gamma, lambda, beta, gamma_prune, beta_prune, and alpha for the context model. The second
 // pair is for a swipe encoder without its English decoder, used for CleverKeys.
 struct Weights { float with_context[5], no_context[5]; double alpha; };
-constexpr Weights FUTO = {{.1126f, .0060f, 2.2138f, .1902f, 1.2727f}, {.5949f, .0134f, .7271f, .1902f, 1.2727f}, .6387};
-constexpr Weights ENCODER_ONLY = {{.0159f, .0219f, 3.0665f, .2566f, 1.0054f}, {.4056f, .0176f, .9866f, .4234f, 1.0382f}, .6459};
+constexpr Weights FUTO = {{.1017f, .0059f, 2.3241f, .1902f, 1.2727f}, {.5949f, .0134f, .7271f, .1902f, 1.2727f}, .7016};
+constexpr Weights ENCODER_ONLY = {{.0422f, .0244f, 3.0490f, .2566f, 1.0054f}, {.4056f, .0176f, .9866f, .4234f, 1.0382f}, .6638};
 
 static void check(bool ok, const char* what) {
     if (!ok) throw std::runtime_error(what);  // never contains typed words
@@ -245,7 +256,7 @@ public:
 
 // --- from a swipe to words -------------------------------------------------------
 
-struct Point { int64_t x, y, t; };
+struct Point { double x, y; int64_t t; };
 
 // Like numpy's interp: the value at "at" on the line through the points (x[i], y[i]).
 static double interpolate(double at, const std::vector<double>& x, const std::vector<double>& y) {
@@ -255,12 +266,13 @@ static double interpolate(double at, const std::vector<double>& x, const std::ve
     return (y[i + 1] - y[i]) / (x[i + 1] - x[i]) * (at - x[i]) + y[i];
 }
 
-// The swipe at an even 60 steps per second, then as 64 points.
-static Floats features(const std::vector<Point>& points) {
+// The swipe at an even 60 steps per second, then as 64 points. "shift" moves the bottom row to the right, and what is
+// between it and the middle row by a part of that.
+static Floats features(const std::vector<Point>& points, double shift) {
     std::vector<double> x, y, t;
     for (const Point& p : points) {
-        x.push_back(p.x / WIDTH);
         y.push_back(p.y / HEIGHT);
+        x.push_back(p.x / WIDTH + shift * std::clamp((y.back() - .5) * 3, 0., 1.));
         t.push_back(std::max(t.empty() ? 0. : t.back(), (double)(p.t - points[0].t)));
     }
     const int n = std::clamp((int)std::nearbyint(t.back() * 60 / 1000) + 1, 2, 100000);
@@ -286,11 +298,14 @@ class Engine {
     std::unique_ptr<OnnxModel> clever_;
     std::unordered_map<std::string, std::vector<Form>> forms_;  // letters -> ways to write them
     std::unordered_map<std::string, int> ids_, lower_ids_;
-    Floats embeddings_, bias_, keys_ = Floats(KEYS * 2);
+    Floats embeddings_, bias_, keys_ = Floats(KEYS * 2), windows_keys_;
     std::array<bool, KEYS> mask_{};
     std::optional<swipe_decoder::Trie> trie_;
     Floats state_;  // of the previous words, shared by the models within one swipe
     int64_t context_length_ = 0;
+    Point start_{}, end_{};  // where the swipe started and ended
+    double start_weight_ = START_WEIGHT;
+    std::string details_;  // each model's own words, for --log
 
     // Each part may fail on its own; the others carry on without it.
     template <class F>
@@ -306,13 +321,13 @@ class Engine {
     }
 
     void load_context() {
-        auto model = std::make_unique<Model>("models/hungry_jellyfish/context_lm.pte");
+        auto model = std::make_unique<Model>("models/chosen_planarian/context_lm.pte");
         context_length_ = model->input_size(0, 1);
         model->load("get_embeddings");
         auto out = model->run({}, "get_embeddings");
         embeddings_ = std::move(out.at(0).values);
         bias_ = std::move(out.at(1).values);
-        std::string text = read_file("models/hungry_jellyfish/vocab.txt");
+        std::string text = read_file("models/chosen_planarian/vocab.txt");
         std::erase(text, '\r');
         if (text.ends_with('\n')) text.pop_back();
         int id = 0;
@@ -369,6 +384,16 @@ class Engine {
         return sum + bias_[i];
     }
 
+    // How far, in keys, squared, a point is from a letter.
+    double distance(const Point& point, char letter) const {
+        const double x = (point.x / WIDTH - windows_keys_[2 * (letter - 'a')]) * 10, y = (point.y / HEIGHT - windows_keys_[2 * (letter - 'a') + 1]) * 3 * .7;
+        return std::min(END_LIMIT, x * x + y * y);
+    }
+
+    double ends_score(char first, char last) const {
+        return -start_weight_ * distance(start_, first) - END_WEIGHT * distance(end_, last);
+    }
+
     // probabilities: steps * CLASSES
     Scores words(const Floats& probabilities, const std::vector<std::string>& context, const Weights& weights) {
         const float* w = context.empty() ? weights.no_context : weights.with_context;
@@ -387,13 +412,14 @@ class Engine {
             const std::string key = letters(lower(decoded.word));
             const auto forms = forms_.find(key);
             if (forms == forms_.end()) continue;
+            const double base = decoded.final_score + ends_score(key.front(), key.back());
             int rank = 0;
             for (const Form& form : forms->second)
                 if (form.low == key || form.low.find('\'') != std::string::npos) {
-                    if (!rank || form.frequency >= 60) add(form.spelling, decoded.final_score - .0001 * rank);
+                    if (!rank || form.frequency >= 60) add(form.spelling, base - .0001 * rank);
                     rank++;
                 }
-            if (!rank) add(forms->second[0].spelling, decoded.final_score);
+            if (!rank) add(forms->second[0].spelling, base);
         }
         return result;
     }
@@ -416,9 +442,10 @@ class Engine {
         return words(decoded[0].values, context, FUTO);
     }
 
-    // CleverKeys' encoder takes the same inputs as FUTO's.
+    // CleverKeys' encoder takes the same inputs as FUTO's. It works better with the real key positions; FUTO's decoder
+    // only knows the phone layout, so for FUTO the swipe is adapted instead.
     Scores clever(Floats& path, const std::vector<std::string>& context) {
-        const Output out = clever_->run(path, keys_, mask_);
+        const Output out = clever_->run(path, windows_keys_, mask_);
         const size_t classes = out.shape.back();
         check(classes > KEYS, "a model answered in an unknown shape");
         Floats probabilities;
@@ -457,7 +484,20 @@ class Engine {
         return words;
     }
 
+    void describe(const char* name, const Scores& scores) {
+        auto best = scores.list;
+        std::stable_sort(best.begin(), best.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+        details_ += std::string(details_.empty() ? "" : "; ") + name + ":";
+        for (size_t i = 0; i < std::min<size_t>(best.size(), 5); i++) {
+            char score[32];
+            snprintf(score, sizeof(score), " %.2f", best[i].second);
+            details_ += " " + best[i].first + score;
+        }
+    }
+
 public:
+    const std::string& details() const { return details_; }
+
     Engine(const std::string& wanted, int threads) {
         const auto engines = split(wanted, ',');
         const auto want = [&](const char* name) { return std::find(engines.begin(), engines.end(), name) != engines.end(); };
@@ -467,6 +507,8 @@ public:
             keys_[2 * i + 1] = strchr("qwertyuiop", c) ? 1 / 6.f : strchr("asdfghjkl", c) ? .5f : 5 / 6.f;
             mask_[i] = true;
         }
+        windows_keys_ = keys_;
+        for (const char c : std::string_view("zxcvbnm")) windows_keys_[2 * (c - 'a')] -= BOTTOM_ROW_SHIFT;
         if (want("futo") && !attempt("FUTO", [&] {
                 auto encoder = std::make_unique<Model>("models/honorable_sturgeon/model_fp32.pte");
                 decoder_ = std::make_unique<Model>("models/magic_macaw/model_fp32.pte");
@@ -478,7 +520,7 @@ public:
         load_words();
     }
 
-    std::vector<std::string> answer(const std::string& request) {
+    std::vector<std::string> answer(const std::string& request, const Calibration& calibration = {}) {
         const auto lines = split(request, '\n');
         check(lines.size() > 2 && lines[0].starts_with("engines="), "unknown request");
         const auto engines = split(lines[0].substr(8, lines[0].find(' ') - 8), ',');
@@ -486,7 +528,9 @@ public:
         std::vector<Point> points;
         for (const std::string& text : split(lines[1], ' ')) {
             Point p;
-            if (sscanf(text.c_str(), "%lld,%lld,%lld", &p.x, &p.y, &p.t) == 3) points.push_back(p);
+            if (sscanf(text.c_str(), "%lf,%lf,%lld", &p.x, &p.y, &p.t) != 3) continue;
+            calibration.apply(p.x, p.y);
+            points.push_back(p);
         }
         if (points.size() < 2 || points.size() > 4096) return {};
         std::vector<std::string> context;
@@ -494,10 +538,16 @@ public:
             for (std::string& word : split(lines[2], '\t'))
                 if (!word.empty()) context.push_back(std::move(word));
         state_.clear();
-        Floats path = features(points);
+        start_ = points.front(), end_ = points.back();
+        double length = 0;
+        for (size_t i = 1; i < points.size(); i++) length += std::hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+        const double straight = length ? std::hypot(end_.x - start_.x, end_.y - start_.y) / length : 0;
+        start_weight_ = START_WEIGHT + (START_WEIGHT_STRAIGHT - START_WEIGHT) * std::clamp((straight - BENT) / (STRAIGHT - BENT), 0., 1.);
+        Floats path = features(points, BOTTOM_ROW_SHIFT + EXTRA_SHIFT), windows_path = features(points, EXTRA_SHIFT);
         std::vector<Scores> slates;
-        if (encoder_ && want("futo")) attempt("FUTO", [&] { slates.push_back(futo(path, context)); });
-        if (clever_ && want("cleverkeys")) attempt("CleverKeys", [&] { slates.push_back(clever(path, context)); });
+        details_.clear();
+        if (encoder_ && want("futo")) attempt("FUTO", [&] { slates.push_back(futo(path, context)); describe("futo", slates.back()); });
+        if (clever_ && want("cleverkeys")) attempt("CleverKeys", [&] { slates.push_back(clever(windows_path, context)); describe("cleverkeys", slates.back()); });
         if (std::all_of(slates.begin(), slates.end(), [](const Scores& s) { return s.list.empty(); })) return {};
         if (want("swiftkey")) {
             Scores& native = slates.emplace_back();
@@ -524,6 +574,18 @@ static std::string quoted(const std::string& text) {
     return out + '"';
 }
 
+// Adds where the swipe started and ended to calibration.txt, for ui/Calibration.cs.
+static void note_ends(const std::string& request, const std::string& layout) {
+    std::string points = split(request + "\n", '\n').at(1);
+    points.erase(points.find_last_not_of(' ') + 1);  // the connector ends every point with a space
+    double x[2], y[2];
+    if (sscanf(points.c_str(), "%lf,%lf", &x[0], &y[0]) != 2 || sscanf(points.c_str() + points.rfind(' ') + 1, "%lf,%lf", &x[1], &y[1]) != 2) return;
+    if (FILE* file = fopen("calibration.txt", "ab")) {
+        fprintf(file, "%s %g %g %g %g\n", layout.c_str(), x[0], y[0], x[1], y[1]);
+        fclose(file);
+    }
+}
+
 static int serve(Engine& engine, const std::wstring& name, FILE* log) {
     // Message pipe, one client at a time, this PC only. FIRST_PIPE_INSTANCE makes a second copy fail.
     const HANDLE pipe = CreateNamedPipeW(name.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
@@ -532,6 +594,7 @@ static int serve(Engine& engine, const std::wstring& name, FILE* log) {
         fputs("Another copy is already running.\n", stderr);
         return 1;
     }
+    const Layout layout;
     std::string data(65536, '\0');
     for (DWORD done;; DisconnectNamedPipe(pipe)) {
         if (!ConnectNamedPipe(pipe, nullptr) && GetLastError() != ERROR_PIPE_CONNECTED) continue;
@@ -540,18 +603,41 @@ static int serve(Engine& engine, const std::wstring& name, FILE* log) {
             const auto start = std::chrono::steady_clock::now();
             const std::string request = data.substr(0, done);
             std::string reply;
-            for (const std::string& word : engine.answer(request)) reply += (reply.empty() ? "" : "\n") + word;
+            const std::string shown = layout.name();
+            const auto measured = Calibration::of(shown);
+            const Calibration calibration = measured.value_or(Calibration());
+            if (calibrating()) note_ends(request, shown);
+            // An empty reply leaves SwiftKey's words alone: without a calibration the models could read the swipe wrongly.
+            if (measured) for (const std::string& word : engine.answer(request, calibration)) reply += (reply.empty() ? "" : "\n") + word;
             WriteFile(pipe, reply.data(), (DWORD)reply.size(), &done, nullptr);
             FlushFileBuffers(pipe);
             if (!log) continue;
             const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
-            fprintf(log, "{\"time\": %lld, \"ms\": %lld, \"request\": %s, \"reply\": %s}\n", (long long)time(nullptr), (long long)ms, quoted(request).c_str(), quoted(reply).c_str());
+            fprintf(log, "{\"time\": %lld, \"ms\": %lld, \"request\": %s, \"reply\": %s, \"models\": %s, \"layout\": %s, \"calibration\": \"%g %g %g %g %g %g\"}\n", (long long)time(nullptr), (long long)ms, quoted(request).c_str(), quoted(reply).c_str(), quoted(measured ? engine.details() : "not calibrated").c_str(),
+                    quoted(shown).c_str(), calibration.scale_x, calibration.row[0], calibration.row[1], calibration.row[2], calibration.scale_y, calibration.y);
             fflush(log);
         } catch (const std::exception& error) {  // a bad request must not end the session
             fprintf(stderr, "Skipped a swipe: %s\n", error.what());
             fflush(stderr);
         }
     }
+}
+
+// Notes the settings that may change where the keys are.
+static FILE* open_log(const std::string& version) {
+    FILE* log = fopen("debug.log", "ab");
+    if (!log) return nullptr;
+    fseek(log, 0, SEEK_END);
+    if (ftell(log) > 50'000'000) log = freopen("debug.log", "wb", log);
+    if (!log) return nullptr;
+    fprintf(log, "{\"time\": %lld, \"version\": %s", (long long)time(nullptr), quoted(version).c_str());
+    for (const char* name : {"UserKeyboardScalingFactor", "KeyboardLayoutPreference", "TouchKeyboardLayoutPreference", "KeyLabelSize", "EdgeTargetDockedState"}) {
+        DWORD value = 0, size = sizeof(value);
+        if (!RegGetValueA(HKEY_CURRENT_USER, R"(Software\Microsoft\TabletTip\1.7)", name, RRF_RT_REG_DWORD, nullptr, &value, &size)) fprintf(log, ", \"%s\": %lu", name, value);
+    }
+    fprintf(log, ", \"screen\": \"%dx%d\"}\n", GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+    fflush(log);
+    return log;
 }
 
 int wmain(int count, wchar_t** arguments) {
@@ -564,6 +650,7 @@ int wmain(int count, wchar_t** arguments) {
     }
     // Relative paths from here on: the word list's loader can't open paths with letters outside the system's code page.
     if (options.contains(L"--data") && !SetCurrentDirectoryW(options[L"--data"].c_str())) return 2;
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     std::string engines;
     for (wchar_t c : options[L"--engines"]) engines += (char)c;
     const int threads = std::clamp((int)std::thread::hardware_concurrency(), 1, 4);
@@ -573,7 +660,7 @@ int wmain(int count, wchar_t** arguments) {
         ::executorch::extension::threadpool::get_threadpool()->_unsafe_reset_threadpool(threads);
         Engine engine(engines.empty() ? "futo,cleverkeys" : engines, threads);
         engine.answer("engines=futo,cleverkeys\n120,110,0 30,67,150 210,110,300\nYou");  // the first swipe is slow
-        return serve(engine, options[L"--pipe"], options.contains(L"--log") ? fopen("debug.log", "ab") : nullptr);
+        return serve(engine, options[L"--pipe"], options.contains(L"--log") ? open_log(std::string(options[L"--log"].begin(), options[L"--log"].end())) : nullptr);
     } catch (const std::exception& error) {
         fprintf(stderr, "%s\n", error.what());
         return 3;

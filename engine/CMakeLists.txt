@@ -64,6 +64,6 @@ add_executable(gesture-engine main.cpp operations.cpp ${ET}/backends/xnnpack/run
 set_source_files_properties(${ET}/backends/xnnpack/runtime/XNNPACKBackend.cpp PROPERTIES COMPILE_OPTIONS -w)
 target_include_directories(gesture-engine SYSTEM PRIVATE ${ONNXRUNTIME_DIR} $<TARGET_PROPERTY:executorch,INTERFACE_INCLUDE_DIRECTORIES>)
 target_compile_options(gesture-engine PRIVATE -Wall -Wextra -Wno-deprecated-declarations)
-target_compile_definitions(gesture-engine PRIVATE UNICODE _UNICODE)
-target_link_libraries(gesture-engine PRIVATE executorch decoder)
+target_compile_definitions(gesture-engine PRIVATE UNICODE _UNICODE _WIN32_WINNT=0x0A00)
+target_link_libraries(gesture-engine PRIVATE executorch decoder runtimeobject)
 target_link_options(gesture-engine PRIVATE -municode -static -s)
