@@ -1,0 +1,99 @@
+<Application x:Class="GestureEnhancement.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <!-- Cards have no outline: a see-through one over Mica shows as a light line on some screens.
+           High contrast needs the outline. -->
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Default"><Thickness x:Key="CardEdge">0</Thickness><Thickness x:Key="BarEdge">0</Thickness></ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast"><Thickness x:Key="CardEdge">1</Thickness><Thickness x:Key="BarEdge">0,1,0,1</Thickness></ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+
+      <!-- The cards of the Settings app. No fixed heights: they grow with the text size. -->
+      <Style x:Key="Card" TargetType="Grid">
+        <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+        <Setter Property="BorderThickness" Value="{ThemeResource CardEdge}" />
+        <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+        <Setter Property="Padding" Value="16,12" />
+        <Setter Property="MinHeight" Value="68" />
+        <Setter Property="ColumnSpacing" Value="16" />
+      </Style>
+      <Style x:Key="Section" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+        <Setter Property="Margin" Value="0,24,0,4" />
+        <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
+      </Style>
+      <Style x:Key="Name" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}" />
+      <Style x:Key="Hint" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+      </Style>
+      <Style x:Key="Glyph" TargetType="FontIcon">
+        <Setter Property="FontSize" Value="20" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+      </Style>
+      <!-- Like in Settings, "On" or "Off" stands to the left of the switch. -->
+      <Style x:Key="Switch" TargetType="ToggleSwitch" BasedOn="{StaticResource DefaultToggleSwitchStyle}">
+        <Setter Property="OnContent" Value="" />
+        <Setter Property="OffContent" Value="" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="44" />
+        <Setter Property="Margin" Value="0,4,-8,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+      </Style>
+
+      <!-- A radio button that looks like a card. -->
+      <Style x:Key="ModelCard" TargetType="RadioButton">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="VerticalAlignment" Value="Stretch" />
+        <Setter Property="MinHeight" Value="84" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <Setter Property="GroupName" Value="Models" />
+        <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="RadioButton">
+              <Grid x:Name="Root" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="{TemplateBinding CornerRadius}">
+                <VisualStateManager.VisualStateGroups>
+                  <VisualStateGroup x:Name="CommonStates">
+                    <VisualState x:Name="Normal" />
+                    <VisualState x:Name="PointerOver">
+                      <VisualState.Setters><Setter Target="Root.Background" Value="{ThemeResource ControlFillColorSecondaryBrush}" /></VisualState.Setters>
+                    </VisualState>
+                    <VisualState x:Name="Pressed">
+                      <VisualState.Setters><Setter Target="Root.Background" Value="{ThemeResource ControlFillColorTertiaryBrush}" /></VisualState.Setters>
+                    </VisualState>
+                    <VisualState x:Name="Disabled">
+                      <VisualState.Setters><Setter Target="Content.Opacity" Value="0.4" /><Setter Target="Mark.Opacity" Value="0.4" /><Setter Target="Outline.Opacity" Value="0.4" /></VisualState.Setters>
+                    </VisualState>
+                  </VisualStateGroup>
+                  <VisualStateGroup x:Name="CheckStates">
+                    <VisualState x:Name="Checked">
+                      <VisualState.Setters>
+                        <Setter Target="Outline.BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                        <Setter Target="Outline.BorderThickness" Value="2" />
+                        <Setter Target="Mark.Visibility" Value="Visible" />
+                      </VisualState.Setters>
+                    </VisualState>
+                    <VisualState x:Name="Unchecked" />
+                    <VisualState x:Name="Indeterminate" />
+                  </VisualStateGroup>
+                </VisualStateManager.VisualStateGroups>
+                <ContentPresenter x:Name="Content" Margin="16,12,40,12" VerticalAlignment="Center" HorizontalAlignment="Stretch" />
+                <FontIcon x:Name="Mark" Visibility="Collapsed" Glyph="&#xEC61;" FontSize="18" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                          HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0" />
+                <Border x:Name="Outline" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{ThemeResource CardEdge}" CornerRadius="{TemplateBinding CornerRadius}" />
+              </Grid>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+    </ResourceDictionary>
+  </Application.Resources>
+</Application>

@@ -1,0 +1,120 @@
+<Window x:Class="GestureEnhancement.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Touch Keyboard Gesture Enhancement">
+  <Window.SystemBackdrop><MicaBackdrop /></Window.SystemBackdrop>
+  <Grid x:Name="Root">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <!-- The toolkit's own TitleBar lets a long title run under the window buttons. -->
+    <Grid x:Name="Bar" Height="32" Background="Transparent">
+      <TextBlock x:Name="BarTitle" Style="{StaticResource CaptionTextBlockStyle}" Text="Touch Keyboard Gesture Enhancement" Margin="16,0,8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+    </Grid>
+
+    <!-- 1: the main switch, always visible -->
+    <Grid x:Name="Master" Grid.Row="1" Visibility="Collapsed" Padding="24,12" MinHeight="80" ColumnSpacing="16" Tapped="Card_Tapped" Tag="{x:Bind MainSwitch}"
+          Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{ThemeResource BarEdge}">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <Grid VerticalAlignment="Center" Width="20" Height="20">
+        <FontIcon x:Name="StatusIcon" Glyph="&#xE765;" FontSize="20" />
+        <ProgressRing x:Name="StatusRing" IsActive="False" Width="20" Height="20" MinWidth="0" MinHeight="0" />
+      </Grid>
+      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+        <TextBlock x:Name="StatusTitle" Style="{StaticResource BodyStrongTextBlockStyle}" FontSize="16" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        <TextBlock x:Name="StatusText" Style="{StaticResource Hint}" />
+      </StackPanel>
+      <TextBlock x:Name="MainState" Grid.Column="2" VerticalAlignment="Center" />
+      <ToggleSwitch x:Name="MainSwitch" Grid.Column="3" Style="{StaticResource Switch}" Toggled="MainSwitch_Toggled" AutomationProperties.Name="Enhanced swiping" />
+    </Grid>
+
+    <ScrollViewer x:Name="Scroller" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+      <Grid x:Name="Pages" HorizontalAlignment="Center" Padding="24,0,24,24">
+
+        <!-- the installer: before it is installed, or when files are missing -->
+        <StackPanel x:Name="Setup" VerticalAlignment="Top" Visibility="Collapsed" Spacing="16" Padding="0,12,0,0">
+          <Grid ColumnSpacing="16">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <Image Source="ms-appx:///app.png" Width="56" Height="56" VerticalAlignment="Top" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+              <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="Touch Keyboard Gesture Enhancement" TextWrapping="Wrap" />
+            </StackPanel>
+          </Grid>
+          <StackPanel x:Name="Welcome" Spacing="12">
+            <TextBlock TextWrapping="Wrap" Text="Get more accurate words when you swipe on the Windows touch keyboard. It all runs on this PC, and nothing you type is sent anywhere." />
+            <TextBlock TextWrapping="Wrap" Text="Setup downloads about 50 MB of models and the tools that run them, and uses about 350 MB of space." />
+            <InfoBar x:Name="SetupProblem" Severity="Warning" IsClosable="False" />
+            <Button x:Name="InstallButton" Style="{StaticResource AccentButtonStyle}" Content="Install" HorizontalAlignment="Stretch" MinHeight="56" FontSize="16" Margin="0,4,0,0" Click="Install_Click" />
+            <TextBlock x:Name="Location" Style="{StaticResource Hint}" />
+            <TextBlock Style="{StaticResource Hint}">This app uses FUTO Swipe (<Hyperlink NavigateUri="https://huggingface.co/futo-org/futo-swipe/blob/0a9a44bbe4d5b8aa8d1ff579ffc40d4861ae2467/LICENSE.md">FUTO Model Weights License</Hyperlink>) and CleverKeys (<Hyperlink NavigateUri="https://www.gnu.org/licenses/gpl-3.0.html">GPL 3.0</Hyperlink>), and is itself free software under the GPL 3.0. By using it you agree to these licenses.</TextBlock>
+          </StackPanel>
+          <StackPanel x:Name="Progress" Visibility="Collapsed" Spacing="12">
+            <TextBlock x:Name="ProgressStep" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            <ProgressBar x:Name="ProgressValue" MinHeight="6" />
+            <TextBlock x:Name="ProgressText" Style="{StaticResource Hint}" />
+          </StackPanel>
+        </StackPanel>
+
+        <StackPanel x:Name="Main" Visibility="Collapsed" Spacing="4">
+          <!-- 2: models -->
+          <TextBlock x:Name="ModelTitle" Style="{StaticResource Section}" Text="Model" />
+          <Grid x:Name="Models" ColumnSpacing="8" RowSpacing="4">
+            <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+            <RadioButton x:Name="Both" Style="{StaticResource ModelCard}" Checked="Model_Checked" AutomationProperties.Name="FUTO + CleverKeys, recommended">
+              <StackPanel><TextBlock Style="{StaticResource Name}" Text="FUTO + CleverKeys" /><TextBlock Style="{StaticResource Hint}" Text="Recommended" /></StackPanel>
+            </RadioButton>
+            <RadioButton x:Name="Futo" Style="{StaticResource ModelCard}" Checked="Model_Checked" AutomationProperties.Name="FUTO">
+              <TextBlock Style="{StaticResource Name}" Text="FUTO" />
+            </RadioButton>
+            <RadioButton x:Name="Clever" Style="{StaticResource ModelCard}" Checked="Model_Checked" AutomationProperties.Name="CleverKeys">
+              <TextBlock Style="{StaticResource Name}" Text="CleverKeys" />
+            </RadioButton>
+          </Grid>
+          <Grid Style="{StaticResource Card}" Tapped="Card_Tapped" Tag="{x:Bind SwiftKeySwitch}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <StackPanel x:Name="SwiftKeyText" VerticalAlignment="Center">
+              <TextBlock Style="{StaticResource Name}" Text="Combine with SwiftKey" />
+              <TextBlock Style="{StaticResource Hint}" Text="More accurate when enabled" />
+            </StackPanel>
+            <TextBlock x:Name="SwiftKeyState" Grid.Column="1" VerticalAlignment="Center" />
+            <ToggleSwitch x:Name="SwiftKeySwitch" Grid.Column="2" Style="{StaticResource Switch}" Toggled="SwiftKey_Toggled" AutomationProperties.Name="Combine with SwiftKey" />
+          </Grid>
+
+          <!-- 3: try it -->
+          <TextBlock x:Name="TryTitle" Style="{StaticResource Section}" Text="Try it" />
+          <Grid x:Name="TryCard" Style="{StaticResource Card}">
+            <TextBox x:Name="TryBox" PlaceholderText="Tap here to bring up the touch keyboard" MinHeight="44" FontSize="16" Padding="12,10,8,9" TextWrapping="Wrap" AutomationProperties.Name="Try it" Tapped="TryBox_Tapped" />
+          </Grid>
+
+          <!-- 4 and 5: the app itself -->
+          <TextBlock Style="{StaticResource Section}" Text="App" />
+          <Grid Style="{StaticResource Card}" Tapped="Card_Tapped" Tag="{x:Bind StartupSwitch}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <FontIcon Style="{StaticResource Glyph}" Glyph="&#xE7E8;" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Style="{StaticResource Name}" Text="Start with Windows" />
+            </StackPanel>
+            <TextBlock x:Name="StartupState" Grid.Column="2" VerticalAlignment="Center" />
+            <ToggleSwitch x:Name="StartupSwitch" Grid.Column="3" Style="{StaticResource Switch}" Toggled="Startup_Toggled" AutomationProperties.Name="Start with Windows" />
+          </Grid>
+          <Grid Style="{StaticResource Card}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <FontIcon Style="{StaticResource Glyph}" Glyph="&#xE74D;" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Style="{StaticResource Name}" Text="Uninstall" />
+              <TextBlock Style="{StaticResource Hint}" Text="Removes the app and its models" />
+            </StackPanel>
+            <Button Grid.Column="2" Content="Uninstall" MinHeight="44" MinWidth="110" Click="Uninstall_Click" />
+          </Grid>
+          <TextBlock Style="{StaticResource Hint}" Margin="0,16,0,0" Text="Powered by FUTO Swipe and CleverKeys, © tribixbite and contributors. Free software, GPL 3.0." />
+        </StackPanel>
+      </Grid>
+    </ScrollViewer>
+  </Grid>
+</Window>

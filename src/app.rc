@@ -1,0 +1,35 @@
+#include <winver.h>
+1 ICON "app.ico"
+2 ICON "tray-white.ico"
+3 ICON "tray-white-off.ico"
+4 ICON "tray-black.ico"
+5 ICON "tray-black-off.ico"
+1 24 "app.manifest"
+101 RCDATA "connector.dll"
+102 RCDATA "gesture-engine.exe"
+103 RCDATA "THIRD-PARTY-NOTICES.txt"
+104 RCDATA "LICENSE"
+105 RCDATA "ui.zip"
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEFLAGSMASK 0x3f
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904b0"
+    BEGIN
+      VALUE "FileDescription", "Touch Keyboard Gesture Enhancement"
+      VALUE "ProductName", "Touch Keyboard Gesture Enhancement"
+      VALUE "FileVersion", "1.0.0"
+      VALUE "ProductVersion", "1.0.0"
+      VALUE "LegalCopyright", "GPL-3.0-only"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

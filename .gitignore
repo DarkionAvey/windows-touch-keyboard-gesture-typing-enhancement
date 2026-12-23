@@ -1,17 +1,6 @@
 # Logs. debug.log contains words people typed, so never commit it.
 *.log
 
-# Downloaded by setup.ps1
-models/
-runtime/
-runtime.partial/
-en.combined
-python.zip
-*.partial
-
-# Written by setup.ps1, personal to each PC
-settings.ini
-
 # Build output
 /build/
 /dist/
@@ -24,11 +13,6 @@ settings.ini
 *.exp
 *.zip
 
-# Python
-__pycache__/
-*.pyc
-.venv/
-
 # Editors and Windows
 .vs/
 .vscode/
@@ -37,3 +21,7 @@ __pycache__/
 *.old
 Thumbs.db
 desktop.ini
+
+# .NET build output
+bin/
+obj/
