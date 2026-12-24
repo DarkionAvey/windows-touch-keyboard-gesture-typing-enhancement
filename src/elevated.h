@@ -9,7 +9,7 @@
 
 constexpr PCWSTR TASK_NAME = L"Touch Keyboard Gesture Enhancement connector";
 constexpr PCWSTR UNINSTALL_KEY = LR"(Software\Microsoft\Windows\CurrentVersion\Uninstall\Touch Keyboard Gesture Enhancement)";
-constexpr struct { int id; PCWSTR name; } PARTS[] = {{101, L"connector.dll"}, {102, L"gesture-engine.exe"}, {103, L"THIRD-PARTY-NOTICES.txt"}, {104, L"LICENSE.txt"}, {106, L"keys.dll"}};
+constexpr struct { int id; PCWSTR name; } PARTS[] = {{101, L"connector.dll"}, {102, L"gesture-engine.exe"}, {103, L"THIRD-PARTY-NOTICES.txt"}, {104, L"LICENSE.txt"}, {106, L"keys.dll"}, {107, L"swipe-start.dll"}};
 
 template <class T>
 struct Com {

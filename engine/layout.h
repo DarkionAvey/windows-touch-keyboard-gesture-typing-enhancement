@@ -90,7 +90,7 @@ struct Calibration {
 };
 
 // While the app calibrates, it only needs to know where each swipe started and ended.
-static bool calibrating() {
+[[maybe_unused]] static bool calibrating() {
     wchar_t file[MAX_PATH];
     GetFullPathNameW(L"settings.ini", MAX_PATH, file, nullptr);
     return GetPrivateProfileIntW(L"swipe", L"calibrating", 0, file) != 0;

@@ -58,7 +58,7 @@ sealed class Calibration
         if (parts.Length != 5) return null;
         var at = parts[1..].Select(p => double.Parse(p, CultureInfo.InvariantCulture)).ToArray();
         if (parts[0] != Layout) return null;
-        var near = Keys.Append(Usual).Any(c => Near(c, Word[0], at[0], at[1]) && Near(c, Word[^1], at[2], at[3]));
+        var near = Keys.Concat(Usual).Any(c => Near(c, Word[0], at[0], at[1]) && Near(c, Word[^1], at[2], at[3]));
         // The same swipe twice in a row is meant: then the keys of this layout are really somewhere else.
         var again = _refused is { } before && before.Zip(at).All(p => Math.Abs(p.First - p.Second) <= 25);
         _refused = near || again ? null : at;
@@ -86,7 +86,9 @@ sealed class Calibration
     /// couldn't be asked.</summary>
     public double[][] Keys { get; set; } = [];
 
-    private static readonly double[] Usual = [1, 0, 0, 0, 1, 0];
+    // Compact, Default and Gamepad, as the keyboard reported them once. Without a scan, the one closest to the swipes is the
+    // starting point.
+    private static readonly double[][] Usual = [[1, 0, 0, 0, 1, 0], [2.493, 75.2, 75.2, 75.3, 1.657, 0.1], [2.493, 112.9, 75.5, 38.1, 1.658, 0.1]];
 
     /// <summary>Scale and offset of each row, by least squares. The weights keep a few shaky swipes from changing much: Windows
     /// passes nearly the same scale whatever the size of the keyboard, while the rows do move from layout to layout. With the
@@ -96,8 +98,9 @@ sealed class Calibration
         if (_points.Count > 2 * Kept) _points.RemoveRange(0, _points.Count - 2 * Kept);
         // Believed only if the swipes agree: otherwise this isn't what Windows measures them on.
         var keys = Keys.MinBy(Miss);
-        if (keys != null && Miss(keys) > Miss(Usual) + 3) keys = null;
-        var values = Fit(keys ?? Usual, keys != null);
+        var usual = Usual.MinBy(Miss)!;
+        if (keys != null && Miss(keys) > Miss(usual) + 3) keys = null;
+        var values = Fit(keys ?? usual, keys != null);
         Background.SaveCalibration(Layout, Join(values), string.Join(' ', _points.Select(p => string.Create(CultureInfo.InvariantCulture, $"{p.Letter}{p.X:0},{p.Y:0}"))),
             keys == null ? null : Join(keys));
 

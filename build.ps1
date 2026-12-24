@@ -107,12 +107,13 @@ if ($Test) { $flags += '-DSWIPE_TEST' }
 $src = Join-Path $root 'src'
 Invoke-Tool $cc (@('-std=c++23') + $flags + @('-shared', "$src\connector.cpp", '-o', "$out\connector.dll", '-lole32', '-loleaut32', '-luuid'))
 Invoke-Tool $cc (@('-std=c++23') + $flags + @('-shared', "$src\keys.cpp", '-o', "$out\keys.dll", '-lole32', '-lruntimeobject', '-luser32'))
+Invoke-Tool $cc (@('-std=c++23') + $flags + @('-shared', "$src\swipe-start.cpp", '-o', "$out\swipe-start.dll", '-luser32'))
 Copy-Item "$build\engine\gesture-engine.exe", "$root\LICENSE" $out
 $notices = foreach ($part in $parts) { "===== $($part[1]) =====`r`n`r`n" + ((Get-Content "$engineSources\$($part[0])\LICENSE") -join "`r`n") + "`r`n" }
 Set-Content "$out\THIRD-PARTY-NOTICES.txt" -Encoding UTF8 -Value (@("gesture-engine.exe includes parts of these projects.`r`n") + $notices)
 Push-Location $out  # the resource file names its parts relative to here
 try { Invoke-Tool (Join-Path $bin 'x86_64-w64-mingw32-windres.exe') @("-I$src", '-I.', "$src\app.rc", '-O', 'coff', '-o', 'app.res') } finally { Pop-Location }
-Invoke-Tool $cc (@('-std=c++23') + $flags + @('-municode', '-mwindows', "-I$out", "$src\app.cpp", "$out\app.res", '-o', "$out\touch-keyboard-gesture-enhancement.exe", '-lshell32', '-luser32',
+Invoke-Tool $cc (@('-std=c++23') + $flags + @('-municode', '-mwindows', "-I$out", "$src\app.cpp", "$out\app.res", '-o', "$out\touch-keyboard-gesture-enhancement.exe", '-lshell32', '-luser32', '-lruntimeobject',
     '-lversion', '-lwinhttp', '-lbcrypt', '-lole32', '-loleaut32', '-luuid', '-ladvapi32', '-ltaskschd'))
 if (!$Test) {
     Copy-Item "$out\touch-keyboard-gesture-enhancement.exe" "$dist\TouchKeyboardGestureEnhancement.exe"

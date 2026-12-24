@@ -13,7 +13,7 @@ enum Connection { Starting, WaitingForMod, WaitingForEngine, Connected, NotRecog
 enum Problem { None, NoSpace, NoInternet, WrongFile, CannotSave, Stopped, CannotUnpack, Unexpected }
 enum Step { Preparing, GettingFuto, GettingCleverKeys, GettingWords, GettingOnnxRuntime, Unpacking }
 
-readonly record struct State(bool Running, Phase Phase, Connection Connection, bool Wanted, bool SettingUp, bool Ready, int Percent, Problem Problem, Step Step);
+readonly record struct State(bool Running, Phase Phase, Connection Connection, bool Wanted, bool SettingUp, bool Ready, int Percent, Problem Problem, Step Step, bool NoStartDistance);
 
 /// <summary>The background part of the app: its state, its commands and the settings both share.</summary>
 static class Background
@@ -46,7 +46,7 @@ static class Background
     {
         if (Window is var window && (window == 0 || SendMessageTimeoutW(window, App + 1, 0, 0, 2, 200, out var s) == 0 || (s & 1) == 0)) return default;
         return new(true, (Phase)(s >> 4 & 15), (Connection)(s >> 8 & 15), (s >> 12 & 1) != 0, (s >> 13 & 1) != 0, (s >> 15 & 1) != 0, (int)(s >> 16 & 255),
-                   (Problem)(s >> 24 & 15), (Step)(s >> 28 & 15));
+                   (Problem)(s >> 24 & 15), (Step)(s >> 28 & 15), (s >> 14 & 1) != 0);
     }
 
     public static bool Send(uint command, nint value = 0) => Window is var window && window != 0 && PostMessageW(window, command, value, 0);
@@ -101,6 +101,31 @@ static class Background
             Send(SettingsChanged);
         }
     }
+
+    /// <summary>Whether swipes start at our own distance, and that distance in percent of a key's width (src/start-distance.h).</summary>
+    public static bool CustomStart
+    {
+        get => Get("start_distance") is not ("" or "0");
+        set
+        {
+            WritePrivateProfileStringW("swipe", "start_distance", value ? "1" : "0", Settings);
+            Send(SettingsChanged);
+        }
+    }
+
+    public static int StartPercent
+    {
+        get => int.TryParse(Get("start_distance_percent"), out var percent) ? Math.Clamp(percent, 10, 200) : 50;
+        set
+        {
+            WritePrivateProfileStringW("swipe", "start_distance_percent", value.ToString(), Settings);
+            Send(SettingsChanged);
+        }
+    }
+
+    /// <summary>About what Windows does by itself, in the same percent. It takes 50 * sqrt(width * height / 161280), of the whole
+    /// keyboard: 55 units on Compact, where a key is 30 wide, and 109 on the larger layouts, where a key is 75 wide.</summary>
+    public static int WindowsStartPercent(string layout) => layout.StartsWith("narrow") ? 185 : 145;
 
     // --- calibration: the engine writes down where swipes start and end while this is on ---
 

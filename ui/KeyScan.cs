@@ -48,7 +48,7 @@ static class KeyScan
         for (var i = 0; i < 3; i++)
         {
             (first[i], height[i]) = (at[i].Select((k, n) => k.X - 30 * x * n).Average() - x * Calibration.FirstKey[i], at[i].Average(k => k.Y) - y * (22.5 + 45 * i));
-            if (Math.Abs(first[i]) > 40 * x || at[i].Where((k, n) => Math.Abs(k.X - x * (Calibration.FirstKey[i] + 30 * n) - first[i]) > 8 * x || Math.Abs(k.Y - y * (22.5 + 45 * i) - height[i]) > 6 * y).Any()) return null;
+            if (Math.Abs(first[i]) > 60 * x || at[i].Where((k, n) => Math.Abs(k.X - x * (Calibration.FirstKey[i] + 30 * n) - first[i]) > 8 * x || Math.Abs(k.Y - y * (22.5 + 45 * i) - height[i]) > 6 * y).Any()) return null;
         }
         if (height.Max() - height.Min() > 12 * y) return null;
         return [x, first[0], first[1], first[2], y, height.Average()];

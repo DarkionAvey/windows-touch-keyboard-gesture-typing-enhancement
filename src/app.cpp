@@ -4,6 +4,7 @@
 // Arguments: none (opens the window), --startup, --setup (starts downloading), --uninstall (opens the window
 // to ask), --remove-all, and for its elevated copies --connect, --install <user>, --remove.
 #include "supervisor.h"
+#include "start-distance.h"
 #include "window.h"
 #include <windowsx.h>
 #include <shellapi.h>
@@ -14,6 +15,7 @@ enum { WM_STATE = WM_APP + 1, WM_SWITCH, WM_SETTINGS, WM_BEGIN_SETUP, WM_QUIT_AP
 
 static HWND g_window;
 static Supervisor g_supervisor;
+static StartDistance g_startDistance{g_supervisor};
 static Setup* g_setup;
 static int g_lastProblem;
 static UINT g_taskbarCreated;
@@ -114,7 +116,7 @@ static void SetupFinished() {
 static LRESULT State() {
     const bool ready = !g_setup && Ready();
     return (LRESULT)1 | (LRESULT)g_supervisor.phase << 4 | (LRESULT)g_supervisor.connector << 8 | (LRESULT)g_supervisor.wanted << 12 | (LRESULT)(g_setup != nullptr) << 13 |
-           (LRESULT)ready << 15 | (LRESULT)(g_setup ? (int)g_setup->percent : 0) << 16 | (LRESULT)g_lastProblem << 24 |
+           (LRESULT)g_startDistance.unavailable << 14 | (LRESULT)ready << 15 | (LRESULT)(g_setup ? (int)g_setup->percent : 0) << 16 | (LRESULT)g_lastProblem << 24 |
            (LRESULT)(g_setup ? (int)g_setup->step : 0) << 28;
 }
 
@@ -132,7 +134,7 @@ static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM w, LPARAM l
     switch (message) {
         case WM_STATE: return State();
         case WM_SWITCH: Switch(w); return 0;
-        case WM_SETTINGS: SetEvent(g_supervisor.wake); return 0;
+        case WM_SETTINGS: SetEvent(g_supervisor.wake); SetEvent(g_startDistance.wake); return 0;
         case WM_BEGIN_SETUP: BeginSetup(); return 0;
         case WM_OPEN: std::thread([w] { OpenWindow(w); }).detach(); return 0;  // may have to unpack it first
         case WM_CHANGED: Tray(NIM_MODIFY); return 0;
@@ -243,8 +245,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     g_window = CreateWindowExW(WS_EX_TOOLWINDOW, WINDOW_CLASS, APP_NAME, WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, instance, nullptr);  // never shown
     if (!g_window) return 1;
     SHCreateDirectoryExW(nullptr, DataFolder().substr(0, DataFolder().size() - 1).c_str(), nullptr);
-    g_supervisor.changed = [] { PostMessageW(g_window, WM_CHANGED, 0, 0); };
-    std::thread supervisor([] { g_supervisor.Run(); });
+    g_supervisor.changed = [] { PostMessageW(g_window, WM_CHANGED, 0, 0); SetEvent(g_startDistance.wake); };
+    std::thread supervisor([] { g_supervisor.Run(); }), startDistance([] { g_startDistance.Run(); });
     Tray(NIM_ADD);
 
     if (action == L"--setup") BeginSetup();
@@ -261,7 +263,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     if (g_setup) g_setup->cancel = true;
     g_supervisor.quit = true;
     SetEvent(g_supervisor.wake);
+    g_startDistance.quit = true;
+    SetEvent(g_startDistance.wake);
     supervisor.join();
+    startDistance.join();
     if (g_setup) for (int i = 0; i < 50 && !g_setup->done; i++) Sleep(100);
     ExitProcess(0);
 }

@@ -55,6 +55,11 @@ public sealed partial class MainWindow : Window
         new[] { Both, Futo, Clever }[models].IsChecked = true;
         StartupSwitch.IsOn = Background.StartsWithWindows;
         DebugSwitch.IsOn = Background.Records;
+        StartSwitch.IsOn = Background.CustomStart;
+        StartSlider.Value = Background.StartPercent;
+        StartValue.Text = $"{StartSlider.Value}%";
+        SetVisible(StartSlide, StartSwitch.IsOn);
+        StartSlide.Tag = StartSwitch.IsOn;
         About.Text = $"Version {Background.Version}. {About.Text}";
         _loading = false;
         ShowStates();
@@ -229,6 +234,10 @@ public sealed partial class MainWindow : Window
         foreach (var control in new Control[] { Both, Futo, Clever, SwiftKeySwitch }) control.IsEnabled = models;
         foreach (var part in new UIElement[] { ModelTitle, SwiftKeyText, SwiftKeyState }) part.Opacity = models ? 1 : 0.4;
         CalibrateText.Opacity = _usable ? 1 : 0.4;
+        StartSwitch.IsEnabled = StartSlider.IsEnabled = _usable;
+        foreach (var part in new UIElement[] { StartText, StartState, StartSlide }) part.Opacity = _usable ? 1 : 0.4;
+        StartHint.Text = StartSwitch.IsOn && _shown?.NoStartDistance == true ? "Not possible on this Windows build yet, so Windows' own distance is used."
+            : "Makes short words of nearby letters, such as \u201Cas\u201D and \u201Cill\u201D, easier to swipe.";
         ModelHint.Text = "Calibrate this layout first";
         SetVisible(ModelHint, _usable && !calibrated);
     }
@@ -237,7 +246,7 @@ public sealed partial class MainWindow : Window
 
     private void ShowStates()
     {
-        foreach (var (text, toggle) in new[] { (MainState, MainSwitch), (SwiftKeyState, SwiftKeySwitch), (StartupState, StartupSwitch), (DebugState, DebugSwitch) }) text.Text = toggle.IsOn ? "On" : "Off";
+        foreach (var (text, toggle) in new[] { (MainState, MainSwitch), (SwiftKeyState, SwiftKeySwitch), (StartState, StartSwitch), (StartupState, StartupSwitch), (DebugState, DebugSwitch) }) text.Text = toggle.IsOn ? "On" : "Off";
     }
 
     private enum Look { Off, On, Busy, Trouble }
@@ -312,6 +321,42 @@ public sealed partial class MainWindow : Window
     {
         ShowStates();
         if (!_loading) Background.StartsWithWindows = StartupSwitch.IsOn;
+    }
+
+    private void Start_Toggled(object sender, RoutedEventArgs e)
+    {
+        ShowStates();
+        if (_loading) return;
+        Background.CustomStart = StartSwitch.IsOn;
+        Slide(StartSlide, StartSwitch.IsOn);
+        _shown = null;
+    }
+
+    private void Start_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (_loading) return;  // also while the page is being made
+        StartValue.Text = $"{e.NewValue}%";
+        Background.StartPercent = (int)e.NewValue;
+    }
+
+    private void Marks_SizeChanged(object sender, SizeChangedEventArgs e) => PlaceMarks();
+
+    private void PlaceMarks()
+    {
+        const double thumb = 20;  // its middle stops half a thumb before the ends of the track
+        var width = Marks.ActualWidth;
+        if (width == 0) return;
+        double end = 0;
+        foreach (var (value, tick, text) in new[] { (50, RecommendedTick, RecommendedMark), (Background.WindowsStartPercent(Background.CurrentLayout()), WindowsTick, WindowsMark) })
+        {
+            var x = thumb / 2 + (value - StartSlider.Minimum) / (StartSlider.Maximum - StartSlider.Minimum) * (width - thumb);
+            text.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
+            var size = text.DesiredSize.Width - text.Margin.Left - text.Margin.Right;
+            var left = Math.Clamp(x - size / 2, 0, Math.Max(0, width - size));
+            tick.Margin = new Thickness(x, 0, 0, 0);
+            text.Margin = new Thickness(left, left < end + 8 && end > 0 ? 8 + text.ActualHeight : 8, 0, 0);  // on a second line with large text
+            end = left + size;
+        }
     }
 
     private void Calibrate_Click(object sender, RoutedEventArgs e)
@@ -504,6 +549,7 @@ public sealed partial class MainWindow : Window
         CalibrateButton.IsEnabled = _calibration != null || (_on && swipes && !known);
         CalibrateButton.Style = (Style)Application.Current.Resources[_calibration == null && swipes && !known ? "AccentButtonStyle" : "DefaultButtonStyle"];
         Enable(known || !swipes);
+        PlaceMarks();
         CalibrateHint.Text = !swipes ? $"The {name} layout doesn't support swiping."
             : known ? $"The {name} layout is calibrated."
             : layouts.Length > 0 ? $"The {name} layout isn't calibrated yet."
